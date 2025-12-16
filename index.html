@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Real Time Chat</title>
+  <style>
+    body { 
+      font-family: Arial, sans-serif; 
+      margin: 0; 
+      padding: 0; 
+      background: #fff; 
+      color: #000; 
+    }
+    h2 { 
+      text-align: center; 
+      margin: 20px 0; 
+      color: #000; 
+    }
+    #login { 
+      display: flex; 
+      justify-content: center; 
+      align-items: center; 
+      height: 100vh; 
+      background: #f0f0f0; 
+      color: #000; 
+    }
+    #login input { 
+      padding: 8px; 
+      border: 1px solid #ccc; 
+      margin-right: 10px; 
+      width: 200px; 
+    }
+    #login button { 
+      padding: 8px 16px; 
+      background: #ddd; 
+      color: #000; 
+      border: 1px solid #ccc; 
+      cursor: pointer; 
+    }
+    #chatContainer { 
+      display: none; 
+      height: 100vh; 
+      display: flex; 
+    }
+    #sidebar { 
+      width: 250px; 
+      background: #f9f9f9; 
+      border-right: 1px solid #ccc; 
+      padding: 10px; 
+      overflow-y: auto; 
+    }
+    #sidebar h3 { 
+      margin-top: 0; 
+      color: #000; 
+    }
+    #userList { 
+      list-style: none; 
+      padding: 0; 
+    }
+    #userList li { 
+      cursor: pointer; 
+      padding: 8px; 
+      background: #fff; 
+      margin: 2px 0; 
+      border: 1px solid #ddd; 
+    }
+    #userList li:hover { 
+      background: #f0f0f0; 
+    }
+    #chatArea { 
+      flex: 1; 
+      display: flex; 
+      flex-direction: column; 
+      background: #fff; 
+    }
+    #conversation { 
+      display: none; 
+      flex: 1; 
+      display: flex; 
+      flex-direction: column; 
+    }
+    #chatHeader { 
+      background: #e0e0e0; 
+      color: #000; 
+      padding: 10px; 
+    }
+    #chatHeader h3 { 
+      margin: 0; 
+    }
+    #chat { 
+      flex: 1; 
+      list-style: none; 
+      padding: 10px; 
+      margin: 0; 
+      overflow-y: auto; 
+      background: #fafafa; 
+    }
+    #chat li { 
+      margin: 5px 0; 
+      display: flex; 
+    }
+    .message { 
+      padding: 5px 10px; 
+      max-width: 70%; 
+      word-wrap: break-word; 
+    }
+    .sent { 
+      background: #e0f0e0; 
+      color: #000; 
+      align-self: flex-end; 
+      margin-left: auto; 
+    }
+    .received { 
+      background: #fff; 
+      color: #000; 
+      align-self: flex-start; 
+      border: 1px solid #ddd; 
+    }
+    #messageInput { 
+      display: flex; 
+      padding: 10px; 
+      background: #f0f0f0; 
+      border-top: 1px solid #ccc; 
+    }
+    #msg { 
+      flex: 1; 
+      padding: 5px; 
+      border: 1px solid #ccc; 
+      margin-right: 10px; 
+    }
+    #messageInput button { 
+      padding: 5px 10px; 
+      background: #ddd; 
+      color: #000; 
+      border: 1px solid #ccc; 
+      cursor: pointer; 
+    }
+    @media (max-width: 600px) { 
+      #chatContainer { flex-direction: column; } 
+      #sidebar { width: 100%; height: 150px; } 
+    }
+  </style>
+</head>
+<body>
+
+  <h2>WhatsApp-like Chat</h2>
+
+  <div id="login">
+    <input id="username" placeholder="Enter your username" />
+    <button onclick="joinChat()">Join</button>
+  </div>
+
+  <div id="chatContainer">
+    <div id="sidebar">
+      <h3>Online Users</h3>
+      <ul id="userList"></ul>
+    </div>
+    <div id="chatArea">
+      <div id="conversation">
+        <div id="chatHeader">
+          <span>👤</span>
+          <h3 id="chatWith">Select a user to start chatting</h3>
+        </div>
+        <ul id="chat"></ul>
+        <div id="messageInput">
+          <input id="msg" placeholder="Type a message" />
+          <button onclick="sendMessage()">Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script>
+    const socket = io("http://localhost:5000");
+    let currentUser = '';
+    let selectedUser = '';
+
+    function joinChat() {
+      currentUser = document.getElementById("username").value.trim();
+      if (!currentUser) return;
+      socket.emit("join", currentUser);
+      document.getElementById("login").style.display = "none";
+      document.getElementById("chatContainer").style.display = "flex";
+    }
+
+    socket.on("userList", (users) => {
+      const userList = document.getElementById("userList");
+      userList.innerHTML = '';
+      users.filter(u => u !== currentUser).forEach(user => {
+        const li = document.createElement("li");
+        li.innerText = user;
+        li.onclick = () => selectUser(user);
+        userList.appendChild(li);
+      });
+    });
+
+    function selectUser(user) {
+      selectedUser = user;
+      document.getElementById("chatWith").innerText = `Chatting with ${user}`;
+      document.getElementById("conversation").style.display = "flex";
+      loadMessages();
+    }
+
+    function loadMessages() {
+      fetch(`/messages/${currentUser}/${selectedUser}`)
+        .then(res => res.json())
+        .then(messages => {
+          const chat = document.getElementById("chat");
+          chat.innerHTML = '';
+          messages.forEach(msg => {
+            addMessage(msg);
+          });
+        });
+    }
+
+    socket.on("receiveMessage", (data) => {
+      if ((data.from === currentUser && data.to === selectedUser) ||
+          (data.from === selectedUser && data.to === currentUser)) {
+        addMessage(data);
+      }
+    });
+
+    function addMessage(msg) {
+      const li = document.createElement("li");
+      li.className = msg.from === currentUser ? "message sent" : "message received";
+      li.innerText = msg.text;
+      document.getElementById("chat").appendChild(li);
+    }
+
+    function sendMessage() {
+      const msg = document.getElementById("msg").value.trim();
+      if (!msg || !selectedUser) return;
+      socket.emit("sendMessage", { to: selectedUser, text: msg });
+      document.getElementById("msg").value = "";
+    }
+  </script>
+
+</body>
+</html>
